@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Cafe Finder - All Cafes, Map & Reviews</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box}
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial; background: #faf7f3; margin:0; overflow-x:hidden; }
+    header { background: #fff; border-bottom: 1px solid #eee; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 18px; }
+    .card { background: #fff; border-radius: 12px; padding: 12px; border: 1px solid #f3f3f3; box-shadow: 0 8px 22px rgba(15,23,42,0.04); }
+    .card.map-card { padding: 0; }
+    #map { width: 100%; height: 480px; border-radius: 12px; border: 0; display:block; }
+    .review { background: #f8fafc; padding: 10px; border-radius: 8px; margin-bottom: 8px; }
+    .cafe-highlight { outline: 3px solid rgba(249,115,22,0.15); border-radius: 10px; }
+    .btn-amber { background: #f97316; color:#fff; padding:8px 12px; border-radius:8px; border: none; cursor:pointer; }
+    .btn-ghost { background: transparent; border: 1px solid #e5e7eb; padding:6px 10px; border-radius:8px; cursor:pointer; }
+    .opacity-50 { opacity: 0.5; pointer-events: none; }
+    @media (max-width: 980px){ #map { height: 360px; } }
+    #authModal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.45);
+      z-index: 100000;
+    }
+    #authModal.open { display:flex; }
+    #authModal .modal-inner {
+      width: 96%;
+      max-width: 440px;
+      border-radius: 12px;
+      overflow: visible;
+      background: #fff;
+      padding: 16px;
+      box-shadow: 0 12px 35px rgba(2,6,23,0.25);
+    }
+    .leaflet-container { z-index: 1; }
+    .leaflet-popup, .leaflet-control { z-index: 2; }
+  </style>
+</head>
+<body>
+  <div id="authModal" aria-hidden="true">
+    <div class="modal-inner">
+      <h3 class="text-lg font-semibold mb-2">Login or Create Account</h3>
+      <div id="authTabs" class="flex gap-2 mb-4">
+        <button id="tabLogin" class="p-2 rounded bg-gray-100">Login</button>
+        <button id="tabSignup" class="p-2 rounded">Signup</button>
+      </div>
+
+      <form id="loginForm" class="space-y-3">
+        <input id="loginEmail" type="email" placeholder="Email" class="w-full p-2 border rounded" required />
+        <input id="loginPass" type="password" placeholder="Password" class="w-full p-2 border rounded" required />
+        <div class="flex justify-end gap-2">
+          <button type="button" id="closeAuth" class="btn-ghost">Cancel</button>
+          <button type="submit" class="btn-amber">Login</button>
+        </div>
+      </form>
+
+      <form id="signupForm" class="space-y-3 hidden">
+        <input id="signupName" placeholder="Full name" class="w-full p-2 border rounded" required />
+        <input id="signupEmail" type="email" placeholder="Email" class="w-full p-2 border rounded" required />
+        <input id="signupPass" type="password" placeholder="Password" class="w-full p-2 border rounded" required />
+        <div class="flex justify-end gap-2">
+          <button type="button" id="closeAuth2" class="btn-ghost">Cancel</button>
+          <button type="submit" class="btn-amber">Create account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <header>
+    <div class="container flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-amber-800">Bangalore Café Finder</h1>
+        <div class="text-sm text-gray-600">All cafes — map, list & reviews </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="index.html" class="btn-ghost">← Back</a>
+        <div id="userArea" class="text-sm text-gray-700"></div>
+        <button id="authBtn" class="btn-ghost">Login / Signup</button>
+        <button id="logoutBtn" class="btn-ghost hidden">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container grid grid-cols-1 lg:grid-cols-3 gap-6 mt-4">
+    <section class="lg:col-span-2 space-y-4">
+      <div class="card map-card">
+        <div id="map"></div>
+      </div>
+
+      <div class="flex gap-3 items-center">
+        <input id="searchBox" placeholder="Search by name, area, tag..." class="flex-1 p-3 rounded-full border" />
+        <select id="areaFilter" class="p-3 rounded-full border">
+          <option value="all">All Areas</option>
+          <option>Indiranagar</option>
+          <option>Koramangala</option>
+          <option>Jayanagar</option>
+          <option>MG Road</option>
+          <option>Hebbal</option>
+        </select>
+        <select id="ratingFilter" class="p-3 rounded-full border">
+          <option value="0">All Ratings</option>
+          <option value="4.5">4.5+</option>
+          <option value="4.0">4.0+</option>
+        </select>
+        <button id="applyFilters" class="btn-amber">Apply</button>
+      </div>
+
+      <div id="results" class="space-y-4"></div>
+    </section>
+
+    <aside>
+      <div class="card mb-4">
+        <h3 class="font-semibold">Quick picks</h3>
+        <div id="quickPicks" class="mt-3 text-sm text-gray-700 space-y-2"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="container text-center text-sm text-gray-600 mt-8 mb-8">
+  </footer>
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+  <script>
+  const MASTER_KEY = 'cafes_master';
+  const SEED_FLAG = 'cafes_seeded_reviews_v2';
+  const USERS_KEY = 'users_local';
+  const CURRENT_USER_KEY = 'current_user_email';
+
+  const FALLBACK_CAFES = [
+    {id:101,name:"Third Wave Coffee Roasters",area:"Indiranagar",address:"100 Feet Road",lat:12.9719,lng:77.6412,rating:4.6,price:"₹₹",tags:["Specialty","Work Friendly"]},
+    {id:102,name:"Matteo Coffea",area:"Indiranagar",address:"CMH Road",lat:12.9771,lng:77.6400,rating:4.3,price:"₹₹",tags:["Casual","Wifi"]},
+    {id:103,name:"Blue Tokai Coffee",area:"Indiranagar",address:"Double Road",lat:12.9763,lng:77.6391,rating:4.2,price:"₹₹",tags:["Single Origin"]},
+    {id:104,name:"Secret Spot Café",area:"Indiranagar",address:"11th Main",lat:12.9758,lng:77.6407,rating:4.5,price:"₹₹",tags:["Cozy","Hidden"]},
+    {id:105,name:"Glen's Bakehouse",area:"Indiranagar",address:"12th Main",lat:12.9750,lng:77.6395,rating:4.4,price:"₹₹",tags:["Bakery","Desserts"]},
+    {id:201,name:"Dyu Art Cafe",area:"Koramangala",address:"5th Block",lat:12.9355,lng:77.6171,rating:4.7,price:"₹₹",tags:["Art Cafe","Outdoor"]},
+    {id:202,name:"Truffles",area:"Koramangala",address:"5th Block",lat:12.9361,lng:77.6181,rating:4.5,price:"₹₹",tags:["Burgers"]},
+    {id:203,name:"Hole in the Wall Cafe",area:"Koramangala",address:"8th Main Rd",lat:12.9370,lng:77.6195,rating:4.6,price:"₹",tags:["Breakfast","Popular"]},
+    {id:204,name:"Qube Cafe",area:"Koramangala",address:"4th Block",lat:12.9245,lng:77.5880,rating:4.8,price:"₹₹₹",tags:["Fine Dining"]},
+    {id:301,name:"Bengaluru Cafe",area:"Jayanagar",address:"9th Main",lat:12.9302,lng:77.5897,rating:4.7,price:"₹",tags:["Tiffin","South Indian"]},
+    {id:302,name:"Tea Villa Café",area:"Jayanagar",address:"3rd Block",lat:12.9320,lng:77.5864,rating:4.1,price:"₹₹",tags:["Tea Specialist"]},
+    {id:401,name:"Café Coffee Day (CCD)",area:"MG Road",address:"Brigade Road",lat:12.9716,lng:77.5946,rating:4.0,price:"₹",tags:["Chain"]},
+    {id:402,name:"Matteo's Corner",area:"MG Road",address:"Church Street",lat:12.9723,lng:77.5951,rating:4.2,price:"₹₹",tags:["Casual"]},
+    {id:501,name:"The Ants Café",area:"Hebbal",address:"Near Manyata",lat:13.0358,lng:77.5995,rating:4.1,price:"₹₹",tags:["Quiet"]},
+    {id:701,name:"Brew House Studio",area:"Indiranagar",address:"10th Main",lat:12.9741,lng:77.6408,rating:4.3,price:"₹₹",tags:["Music","Cozy"]},
+    {id:801,name:"Mocha Lounge",area:"Koramangala",address:"7th Block",lat:12.9366,lng:77.6192,rating:4.4,price:"₹₹",tags:["WiFi","Desserts"]}
+  ];
+
+  function migratePricesInStorage() {
+    try {
+      const raw = localStorage.getItem(MASTER_KEY);
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      let changed = false;
+      arr.forEach(c => {
+        if (!c || !c.price) return;
+        const p = String(c.price);
+        if (p.includes('$')) {
+          changed = true;
+          if (p === '$') c.price = '₹';
+          else if (p === '$$') c.price = '₹₹';
+          else if (p === '$$$') c.price = '₹₹₹';
+          else c.price = p.replace(/\$/g,'₹');
+        }
+      });
+      if (changed) localStorage.setItem(MASTER_KEY, JSON.stringify(arr));
+    } catch(e){}
+  }
+
+  function loadCafes(){
+    try { const raw = localStorage.getItem(MASTER_KEY); if(raw) return JSON.parse(raw); }
+    catch(e){}
+    localStorage.setItem(MASTER_KEY, JSON.stringify(FALLBACK_CAFES));
+    return FALLBACK_CAFES.slice();
+  }
+
+  function reviewsKey(id){ return `reviews_${id}`; }
+  function getReviews(id){ try{ return JSON.parse(localStorage.getItem(reviewsKey(id)) || '[]'); } catch(e){ return []; } }
+  function saveReviewRaw(id, reviewObj){ const arr = getReviews(id); arr.unshift(reviewObj); localStorage.setItem(reviewsKey(id), JSON.stringify(arr)); }
+
+  function seedSampleReviewsIfNeeded(){
+    if(localStorage.getItem(SEED_FLAG)) return;
+    const sample = {
+      101: [{user:"Nina", rating:5, text:"Lovely vibe and strong espresso.", created: new Date().toISOString()}],
+      102: [{user:"Amit", rating:4, text:"Good for work and meetings.", created: new Date().toISOString()}],
+      103: [{user:"Priya", rating:4, text:"Nice single-origin brews.", created: new Date().toISOString()}],
+      201: [{user:"Rohit", rating:5, text:"Beautiful outdoor seating and art.", created: new Date().toISOString()}],
+      203: [{user:"Kavya", rating:5, text:"Best breakfast in Koramangala!", created: new Date().toISOString()}],
+      301: [{user:"Sana", rating:4, text:"Tasty local dishes.", created: new Date().toISOString()}],
+      401: [{user:"Ravi", rating:3, text:"Convenient, standard chain café.", created: new Date().toISOString()}],
+      204: [{user:"Tanvi", rating:5, text:"Perfect for dinner and coffee.", created: new Date().toISOString()}],
+      701: [{user:"Manu", rating:4, text:"Nice music nights.", created: new Date().toISOString()}]
+    };
+    Object.keys(sample).forEach(k => { localStorage.setItem(reviewsKey(k), JSON.stringify(sample[k])); });
+    localStorage.setItem(SEED_FLAG, '1');
+  }
+
+  migratePricesInStorage();
+  const CAFES = loadCafes();
+  seedSampleReviewsIfNeeded();
+
+  const map = L.map('map', { preferCanvas: true }).setView([12.97,77.61], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+
+  const markers = {};
+  const markerLayer = L.layerGroup().addTo(map);
+
+  function addAllMarkers(list){
+    markerLayer.clearLayers();
+    list.forEach(c => {
+      if (typeof c.lat === 'number' && typeof c.lng === 'number') {
+        const m = L.marker([c.lat, c.lng]).addTo(markerLayer);
+        m.bindPopup(`<strong>${escapeHtml(c.name)}</strong><div style="font-size:12px">${escapeHtml(c.address)}, ${escapeHtml(c.area)}</div>`);
+        m.on('click', () => {
+          const el = document.getElementById(`cafe-${c.id}`);
+          if(el) { el.scrollIntoView({behavior:'smooth', block:'center'}); highlightCafeElement(el); }
+        });
+        markers[c.id] = m;
+      }
+    });
+    const pts = list.filter(c => c.lat && c.lng).map(c => [c.lat, c.lng]);
+    if(pts.length){
+      try { map.fitBounds(pts, {padding:[60,60]}); }
+      catch(e) { setTimeout(()=>{ try{ map.fitBounds(pts,{padding:[60,60]}); }catch(_){}; }, 200); }
+      setTimeout(()=> map.invalidateSize(), 250);
+    } else setTimeout(()=> map.invalidateSize(), 200);
+  }
+
+  window.addEventListener('resize', () => setTimeout(()=> map.invalidateSize(), 120));
+
+  const resultsEl = document.getElementById('results');
+  const quickEl = document.getElementById('quickPicks');
+
+  function escapeHtml(s){ return (s+'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m])); }
+
+  function cafeCardHTML(cafe){
+    const stars = '★'.repeat(Math.round(cafe.rating)) + '☆'.repeat(5 - Math.round(cafe.rating));
+    return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <div>
+        <div style="font-weight:700;color:#1f2937">${escapeHtml(cafe.name)}</div>
+        <div style="font-size:13px;color:#6b7280">${escapeHtml(cafe.address)}, ${escapeHtml(cafe.area)}</div>
+      </div>
+      <div style="text-align:right"><div style="background:#ecfdf5;color:#166534;padding:6px 10px;border-radius:999px;font-weight:700">${escapeHtml(cafe.price||'')}</div></div>
+    </div><div style="margin-top:8px;color:#fbbf24">${stars}</div>`;
+  }
+
+  function highlightCafeElement(el){ el.classList.add('cafe-highlight'); setTimeout(()=> el.classList.remove('cafe-highlight'), 2200); }
+
+  function renderCafeReviews_withEdit(cafeId){
+    const list = getReviews(cafeId) || [];
+    const container = document.getElementById(`reviews-${cafeId}`);
+    if(!container) return;
+    const cur = getCurrentUser();
+    if(list.length === 0){ container.innerHTML = `<div class="text-sm text-gray-500">No reviews yet — be the first!</div>`; return; }
+    container.innerHTML = list.map((r, idx) => {
+      const owned = cur && (r.userEmail === cur.email || r.user === cur.name);
+      const isAdmin = cur && cur.role === 'admin';
+      const buttons = owned ? `<div style="margin-top:8px"><button class="btn-ghost" onclick="editReview(${cafeId},${idx})">Edit</button> <button class="btn-ghost" onclick="deleteReview(${cafeId},${idx})">Delete</button></div>` : (isAdmin ? `<div style="margin-top:8px"><button class="btn-ghost" onclick="adminDeleteReview(${cafeId},${idx})">Delete (admin)</button></div>` : '');
+      return `<div class="review" id="review-${cafeId}-${idx}">
+        <div style="font-weight:700">${escapeHtml(r.user)}${r.userEmail?` <span style="font-size:12px;color:#6b7280;margin-left:8px">(${escapeHtml(r.userEmail)})</span>`:''} <span style="font-size:12px;color:#6b7280;margin-left:8px">${new Date(r.created).toLocaleString()}</span></div>
+        <div style="margin-top:6px">${'★'.repeat(r.rating) + '☆'.repeat(5-r.rating)}</div>
+        <div style="margin-top:8px;color:#111">${escapeHtml(r.text)}</div>
+        ${buttons}
+      </div>`;
+    }).join('');
+  }
+
+  function renderResults(list){
+    resultsEl.innerHTML = '';
+    if(!list.length){ resultsEl.innerHTML = `<div class="card text-gray-600">No cafés found. Try different filters or clear the search.</div>`; addAllMarkers([]); return; }
+    list.forEach(c => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'card';
+      wrapper.id = `cafe-${c.id}`;
+      wrapper.innerHTML = `${cafeCardHTML(c)}
+        <div style="margin-top:10px">
+          <strong>Reviews</strong>
+          <div id="reviews-${c.id}" style="margin-top:8px"></div>
+          <div style="margin-top:10px;display:flex;gap:8px">
+            <input id="name-${c.id}" placeholder="Your name" class="p-2 border rounded w-1/3" />
+            <select id="rating-${c.id}" class="p-2 border rounded w-1/6">
+              <option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option>
+            </select>
+          </div>
+          <textarea id="text-${c.id}" placeholder="Write a short review..." class="mt-2 p-2 border rounded w-full"></textarea>
+          <div class="mt-2 flex justify-end gap-2">
+            <button class="btn-ghost" onclick="centerOnCafe(${c.id})">Open on map</button>
+            <button class="btn-amber" onclick="submitReview(${c.id})">Add Review</button>
+          </div>
+        </div>`;
+      wrapper.addEventListener('click', (ev) => {
+        if(ev.target.closest('input') || ev.target.closest('textarea') || ev.target.closest('button')) return;
+        centerOnCafe(c.id);
+      });
+      resultsEl.appendChild(wrapper);
+      renderCafeReviews_withEdit(c.id);
+    });
+    addAllMarkers(list);
+    setTimeout(()=> updateReviewInputsState(), 60);
+  }
+
+  function centerOnCafe(id){
+    const cafe = CAFES.find(x => x.id === id); if(!cafe) return;
+    const m = markers[id]; if(m){ map.setView(m.getLatLng(), 15, {animate:true}); m.openPopup(); }
+    else if(cafe.lat && cafe.lng) { map.setView([cafe.lat, cafe.lng], 15, {animate:true}); }
+    const el = document.getElementById(`cafe-${id}`); if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); highlightCafeElement(el); }
+  }
+
+  function submitReview(cafeId){
+  const cur = getCurrentUser();
+
+  let nameInput = (document.getElementById(`name-${cafeId}`).value || '').trim();
+  let reviewerName = '';
+
+  if(cur){
+    reviewerName = nameInput || cur.name || 'User';
+  } else {
+    reviewerName = (nameInput || 'Guest') + ' (guest)';
+  }
+
+  const rating = parseInt(document.getElementById(`rating-${cafeId}`).value || '5');
+  const text = (document.getElementById(`text-${cafeId}`).value || '').trim();
+
+  if(!text){
+    alert('Please write a short review before submitting.');
+    return;
+  }
+
+  const reviewObj = {
+    user: reviewerName,
+    rating: rating,
+    text: text,
+    created: new Date().toISOString(),
+    userEmail: cur ? cur.email : null
+  };
+
+  saveReviewRaw(cafeId, reviewObj);
+
+  document.getElementById(`text-${cafeId}`).value = '';
+  document.getElementById(`name-${cafeId}`).value = '';
+
+  renderCafeReviews_withEdit(cafeId);
+  showToast(cur ? 'Review added' : 'Guest review added');
+}
+
+
+  function showToast(msg){ const d = document.createElement('div'); d.innerHTML = `<div style="position:fixed;right:16px;bottom:16px;background:#111827;color:#fff;padding:8px 12px;border-radius:8px;z-index:99999">${escapeHtml(msg)}</div>`; document.body.appendChild(d); setTimeout(()=> d.remove(), 1600); }
+
+ function populateQuickPicks(){
+  quickEl.innerHTML = '';
+  CAFES
+    .slice()
+    .sort((a,b)=>b.rating-a.rating)
+    .slice(0,6)
+    .forEach(c => {
+      const el = document.createElement('div');
+      el.className = 'cursor-pointer p-2 rounded hover:bg-amber-50';
+      el.innerHTML = `
+        <div style="font-weight:600;color:#d97706">${escapeHtml(c.name)}</div>
+        <div style="font-size:13px;color:#6b7280">
+          ${escapeHtml(c.address)}, ${escapeHtml(c.area)}
+        </div>
+      `;
+      el.addEventListener('click', () => {
+        centerOnCafe(c.id);
+      });
+      quickEl.appendChild(el);
+    });
+}
+
+  function applyFiltersAndRender(){
+    const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
+    const area = document.getElementById('areaFilter').value;
+    const minRating = parseFloat(document.getElementById('ratingFilter').value || '0');
+    const filtered = CAFES.filter(c => {
+      const qmatch = !q || c.name.toLowerCase().includes(q) || c.area.toLowerCase().includes(q) || c.tags.join(' ').toLowerCase().includes(q) || c.address.toLowerCase().includes(q);
+      const amatch = area === 'all' || c.area === area;
+      const rmatch = isNaN(minRating) || c.rating >= minRating;
+      return qmatch && amatch && rmatch;
+    });
+    renderResults(filtered);
+  }
+
+  document.getElementById('applyFilters').addEventListener('click', applyFiltersAndRender);
+  document.getElementById('searchBox').addEventListener('keydown', (e) => { if(e.key === 'Enter') applyFiltersAndRender(); });
+
+  function pseudoHash(s){ return btoa(String(s)).slice(0,32); }
+  function loadUsers(){ try { return JSON.parse(localStorage.getItem(USERS_KEY) || '[]'); } catch(e){ return []; } }
+  function saveUsers(u){ localStorage.setItem(USERS_KEY, JSON.stringify(u)); }
+  function getCurrentUserEmail(){ return localStorage.getItem(CURRENT_USER_KEY) || null; }
+  function setCurrentUserEmail(email){ if(email) localStorage.setItem(CURRENT_USER_KEY, email); else localStorage.removeItem(CURRENT_USER_KEY); }
+  function getCurrentUser(){ const email = getCurrentUserEmail(); if(!email) return null; return loadUsers().find(x => x.email === email) || null; }
+
+  const authModalEl = document.getElementById('authModal');
+  const authBtn = document.getElementById('authBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const userArea = document.getElementById('userArea');
+  const tabLogin = document.getElementById('tabLogin');
+  const tabSignup = document.getElementById('tabSignup');
+  const loginForm = document.getElementById('loginForm');
+  const signupForm = document.getElementById('signupForm');
+  const closeAuth = document.getElementById('closeAuth');
+  const closeAuth2 = document.getElementById('closeAuth2');
+
+  function openAuth(mode='login'){
+    authModalEl.classList.add('open'); authModalEl.setAttribute('aria-hidden','false');
+    document.body.style.overflow = 'hidden';
+    if(mode === 'login'){ loginForm.classList.remove('hidden'); signupForm.classList.add('hidden'); tabLogin.classList.add('bg-gray-100'); tabSignup.classList.remove('bg-gray-100'); }
+    else { signupForm.classList.remove('hidden'); loginForm.classList.add('hidden'); tabSignup.classList.add('bg-gray-100'); tabLogin.classList.remove('bg-gray-100'); }
+  }
+  function closeAuthModal(){ authModalEl.classList.remove('open'); authModalEl.setAttribute('aria-hidden','true'); document.body.style.overflow = ''; setTimeout(()=> map.invalidateSize(), 120); }
+
+  authBtn.addEventListener('click', ()=> openAuth('login'));
+  closeAuth.addEventListener('click', closeAuthModal);
+  closeAuth2.addEventListener('click', closeAuthModal);
+  tabLogin.addEventListener('click', ()=> openAuth('login'));
+  tabSignup.addEventListener('click', ()=> openAuth('signup'));
+  authModalEl.addEventListener('click', (e)=> { if(e.target === authModalEl) closeAuthModal(); });
+
+  signupForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = document.getElementById('signupName').value.trim();
+    const email = (document.getElementById('signupEmail').value || '').trim().toLowerCase();
+    const pw = document.getElementById('signupPass').value || '';
+    if(!name || !email || !pw){ alert('Please fill all fields'); return; }
+    const users = loadUsers();
+    if(users.some(u=> u.email === email)){ alert('Account exists — login'); openAuth('login'); return; }
+    users.push({ name, email, pwHash: pseudoHash(pw), role: 'user' });
+    saveUsers(users);
+    setCurrentUserEmail(email);
+    updateUserArea();
+    closeAuthModal();
+    showToast('Account created & logged in');
+  });
+
+  loginForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const email = (document.getElementById('loginEmail').value || '').trim().toLowerCase();
+    const pw = document.getElementById('loginPass').value || '';
+    const users = loadUsers();
+    const user = users.find(u => u.email === email && u.pwHash === pseudoHash(pw));
+    if(!user){ alert('Invalid credentials'); return; }
+    setCurrentUserEmail(email);
+    updateUserArea();
+    closeAuthModal();
+    showToast('Logged in as ' + (user.name || 'User'));
+  });
+
+  logoutBtn.addEventListener('click', ()=>{
+    setCurrentUserEmail(null);
+    updateUserArea();
+    showToast('Logged out');
+  });
+
+  function updateUserArea(){
+    const u = getCurrentUser();
+    if(u){
+      userArea.textContent = `Hi, ${u.name}` + (u.role === 'admin' ? ' (admin)' : '');
+      authBtn.classList.add('hidden');
+      logoutBtn.classList.remove('hidden');
+    } else {
+      userArea.textContent = '';
+      authBtn.classList.remove('hidden');
+      logoutBtn.classList.add('hidden');
+    }
+    updateReviewInputsState();
+    document.querySelectorAll('[id^="reviews-"]').forEach(div => { const id = parseInt(div.id.replace('reviews-','')); renderCafeReviews_withEdit(id); });
+  }
+
+  window.deleteReview = function(cafeId, index){
+    const cur = getCurrentUser(); if(!cur){ alert('Login required'); return; }
+    const list = getReviews(cafeId); if(!list || !list[index]) return;
+    if(list[index].userEmail && list[index].userEmail !== cur.email && list[index].user !== cur.name){ alert('You can only delete your own reviews'); return; }
+    list.splice(index,1); localStorage.setItem(reviewsKey(cafeId), JSON.stringify(list)); renderCafeReviews_withEdit(cafeId);
+    showToast('Review deleted');
+  };
+
+  function adminDeleteReview(cafeId, index){
+    const cur = getCurrentUser(); if(!cur || cur.role !== 'admin'){ alert('Admin login required'); return; }
+    const list = getReviews(cafeId); if(!list || !list[index]) return;
+    list.splice(index,1); localStorage.setItem(reviewsKey(cafeId), JSON.stringify(list)); renderCafeReviews_withEdit(cafeId);
+    showToast('Review deleted by admin');
+  }
+
+  window.editReview = function(cafeId, index){
+    const cur = getCurrentUser(); if(!cur){ alert('Login required'); return; }
+    const list = getReviews(cafeId); if(!list || !list[index]) return;
+    if(list[index].userEmail && list[index].userEmail !== cur.email && list[index].user !== cur.name){ alert('You can only edit your own reviews'); return; }
+    const newText = prompt('Edit your review text:', list[index].text); if(newText === null) return;
+    let newRating = prompt('Star rating (1-5):', list[index].rating); if(newRating === null) return;
+    newRating = parseInt(newRating) || list[index].rating;
+    list[index].text = newText.trim(); list[index].rating = Math.max(1, Math.min(5, newRating)); list[index].editedAt = new Date().toISOString();
+    localStorage.setItem(reviewsKey(cafeId), JSON.stringify(list)); renderCafeReviews_withEdit(cafeId);
+    showToast('Review updated');
+  };
+
+  function updateReviewInputsState(){
+  const cur = getCurrentUser();
+
+  document.querySelectorAll('[id^="text-"]').forEach(txt => {
+    const id = txt.id.replace('text-','');
+    const addBtn = txt.parentElement.querySelector('button.btn-amber');
+    const nameEl = document.getElementById('name-'+id);
+
+    if(!addBtn) return;
+
+    addBtn.disabled = false;
+    addBtn.classList.remove('opacity-50');
+
+    if(cur){
+      if(nameEl && !nameEl.value) nameEl.value = cur.name || '';
+    }
+  });
+}
+
+
+  (function init(){
+    const users = loadUsers();
+    const adminEmail = 'admin@admin.com';
+    if(!users.some(u => u.email === adminEmail)){
+      users.push({ name: 'Administrator', email: adminEmail, pwHash: pseudoHash('admin123'), role: 'admin' });
+      saveUsers(users);
+    }
+    populateQuickPicks();
+    renderResults(CAFES);
+    setTimeout(()=> map.invalidateSize(), 300);
+    setTimeout(()=> updateUserArea(), 200);
+  })();
+  </script>
+</body>
+</html>

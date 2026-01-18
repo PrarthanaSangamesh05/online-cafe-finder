@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bangalore Café Finder — Welcome</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: #fffaf3;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .hero {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: #fdf4e6;
+      overflow: hidden;
+    }
+    .hero img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: brightness(0.6);
+      z-index: 0;
+    }
+    .card {
+      position: relative;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      padding: 40px;
+      border-radius: 28px;
+      box-shadow: 0 25px 45px rgba(0, 0, 0, 0.12);
+      text-align: center;
+      max-width: 760px;
+      animation: fadeUp 1.2s ease-out;
+    }
+    .title { font-size: 42px; font-weight: 800; color: #1f2937; letter-spacing: -0.5px; }
+    .subtitle { color: #4b5563; margin-top: 12px; font-size: 18px; line-height: 1.6; }
+    .continue-btn {
+      margin-top: 30px;
+      padding: 14px 28px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #f97316);
+      color: white;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      font-size: 16px;
+      box-shadow: 0 0 16px rgba(249, 115, 22, 0.4);
+      transition: all 0.3s ease;
+    }
+    .continue-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 22px rgba(249, 115, 22, 0.6);
+    }
+    .continue-btn:active {
+      transform: scale(0.97);
+    }
+    footer {
+      padding: 22px;
+      text-align: center;
+      color: #6b7280;
+      background: #fffaf3;
+      font-size: 14px;
+      border-top: 1px solid #f3f3f3;
+    }
+    footer span {
+      color: #111827;
+      font-weight: 600;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(30px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (max-width: 600px) {
+      .hero { height: 90vh; }
+      .card { padding: 28px; margin: 0 16px; }
+      .title { font-size: 28px; }
+      .subtitle { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <img src="assets/img/hero.jpg" alt="Cafe background">
+    <div class="card">
+      <h1 class="title">☕ Bangalore Café Finder</h1>
+      <p class="subtitle">
+        Discover curated cafés across <span class="font-semibold text-amber-600">Indiranagar, Koramangala, Jayanagar</span> and beyond.<br>
+        Explore locations, read reviews, and plan your perfect coffee break.
+      </p>
+      <button id="continue" class="continue-btn">
+        Continue →
+      </button>
+    </div>
+  </header>
+
+  <footer>
+    <span>Bangalore Café Finder</span> — Interactive web prototype for local café discovery.
+  </footer>
+
+  <script>
+    const MASTER_KEY = 'cafes_master';
+
+    const ALL_CAFES = [
+      {id:101,name:"Third Wave Coffee Roasters",area:"Indiranagar",address:"100 Feet Road",lat:12.9719,lng:77.6412,rating:4.6,price:"₹₹",tags:["Specialty","Work Friendly"]},
+      {id:102,name:"Matteo Coffea",area:"Indiranagar",address:"CMH Road",lat:12.9771,lng:77.6400,rating:4.3,price:"₹₹",tags:["Casual","Wifi"]},
+      {id:103,name:"Blue Tokai Coffee",area:"Indiranagar",address:"Double Road",lat:12.9763,lng:77.6391,rating:4.2,price:"₹₹",tags:["Single Origin"]},
+      {id:104,name:"Secret Spot Café",area:"Indiranagar",address:"11th Main",lat:12.9758,lng:77.6407,rating:4.5,price:"₹₹",tags:["Cozy","Hidden"]},
+      {id:105,name:"Glen's Bakehouse",area:"Indiranagar",address:"12th Main",lat:12.9750,lng:77.6395,rating:4.4,price:"₹₹",tags:["Bakery","Desserts"]},
+      {id:201,name:"Dyu Art Cafe",area:"Koramangala",address:"5th Block",lat:12.9355,lng:77.6171,rating:4.7,price:"₹₹",tags:["Art Cafe","Outdoor"]},
+      {id:202,name:"Truffles",area:"Koramangala",address:"5th Block",lat:12.9361,lng:77.6181,rating:4.5,price:"₹₹",tags:["Burgers"]},
+      {id:203,name:"Hole in the Wall Cafe",area:"Koramangala",address:"8th Main Rd",lat:12.9370,lng:77.6195,rating:4.6,price:"₹",tags:["Breakfast","Popular"]},
+      {id:204,name:"Qube Cafe",area:"Koramangala",address:"4th Block",lat:12.9245,lng:77.5880,rating:4.8,price:"₹₹₹",tags:["Fine Dining"]},
+      {id:301,name:"Bengaluru Cafe",area:"Jayanagar",address:"9th Main",lat:12.9302,lng:77.5897,rating:4.7,price:"₹",tags:["Tiffin","South Indian"]},
+      {id:302,name:"Tea Villa Café",area:"Jayanagar",address:"3rd Block",lat:12.9320,lng:77.5864,rating:4.1,price:"₹₹",tags:["Tea Specialist"]},
+      {id:401,name:"Café Coffee Day (CCD)",area:"MG Road",address:"Brigade Road",lat:12.9716,lng:77.5946,rating:4.0,price:"₹",tags:["Chain"]},
+      {id:402,name:"Matteo's Corner",area:"MG Road",address:"Church Street",lat:12.9723,lng:77.5951,rating:4.2,price:"₹₹",tags:["Casual"]},
+      {id:501,name:"The Ants Café",area:"Hebbal",address:"Near Manyata",lat:13.0358,lng:77.5995,rating:4.1,price:"₹₹",tags:["Quiet"]},
+      {id:701,name:"Brew House Studio",area:"Indiranagar",address:"10th Main",lat:12.9741,lng:77.6408,rating:4.3,price:"₹₹",tags:["Music","Cozy"]},
+      {id:801,name:"Mocha Lounge",area:"Koramangala",address:"7th Block",lat:12.9366,lng:77.6192,rating:4.4,price:"₹₹",tags:["WiFi","Desserts"]}
+    ];
+
+    function migratePricesInStorage() {
+      try {
+        const raw = localStorage.getItem(MASTER_KEY);
+        if (!raw) return;
+        const arr = JSON.parse(raw);
+        let changed = false;
+        arr.forEach(c => {
+          if (!c || !c.price) return;
+          const p = String(c.price);
+          if (p.includes('$')) {
+            changed = true;
+            if (p === '$') c.price = '₹';
+            else if (p === '$$') c.price = '₹₹';
+            else if (p === '$$$') c.price = '₹₹₹';
+            else c.price = p.replace(/\$/g,'₹');
+          }
+        });
+        if (changed) localStorage.setItem(MASTER_KEY, JSON.stringify(arr));
+      } catch(e){}
+    }
+
+    (function initStorage(){
+      migratePricesInStorage();
+      if (!localStorage.getItem(MASTER_KEY)) {
+        localStorage.setItem(MASTER_KEY, JSON.stringify(ALL_CAFES));
+      }
+    })();
+
+    document.getElementById('continue').addEventListener('click', () => {
+      document.body.style.transition = "opacity 0.35s ease";
+      document.body.style.opacity = "0";
+      setTimeout(() => location.href = 'details.html', 360);
+    });
+  </script>
+</body>
+</html>
